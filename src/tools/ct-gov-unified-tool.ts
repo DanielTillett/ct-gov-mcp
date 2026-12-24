@@ -281,12 +281,12 @@ export const definition: ToolDefinition = {
       },
       complexQuery: {
         type: 'string',
-        description: 'For search: Advanced search expression using CT.gov operators (AND, OR, NOT, AREA[], RANGE[], etc.). When provided, this takes precedence over individual search parameters. Boolean Operators: AND, OR, NOT, parentheses () for grouping. Context Operators: AREA[field] (search specific fields), SEARCH[context] (nested search contexts). Range Operators: RANGE[start, end] (date/number ranges, use MAX/MIN for open ranges). Source Operators: EXPANSION[source] (concept expansion), TILT[field] (tilted search), etc. Special Operators: MISSING (null values), quotes for exact phrases. Available AREA fields: Phase, StdAge, DesignAllocation, DesignMasking, DesignInterventionModel, DesignPrimaryPurpose, StudyType, InterventionType, LeadSponsorClass, InterventionName, DesignObservationalModel, DesignTimePerspective, DesignWhoMasked, StudyFirstPostDate, etc.'
+        description: 'For search: Advanced search expression using CT.gov operators (AND, OR, NOT, AREA[], RANGE[], etc.). Cannot be combined with term. Other filters still apply. Boolean Operators: AND, OR, NOT, parentheses () for grouping. Context Operators: AREA[field] (search specific fields), SEARCH[context] (nested search contexts). Range Operators: RANGE[start, end] (date/number ranges, use MAX/MIN for open ranges). Source Operators: EXPANSION[source] (concept expansion), TILT[field] (tilted search), etc. Special Operators: MISSING (null values), quotes for exact phrases. Available AREA fields: Phase, StdAge, DesignAllocation, DesignMasking, DesignInterventionModel, DesignPrimaryPurpose, StudyType, InterventionType, LeadSponsorClass, InterventionName, DesignObservationalModel, DesignTimePerspective, DesignWhoMasked, StudyFirstPostDate, etc.'
       },
       phase: {
         type: 'string',
         description: 'For search: Clinical trial phases based on official CT.gov API v2 format',
-        enum: ['PHASE0', 'PHASE1', 'PHASE2', 'PHASE3', 'PHASE4', 'EARLY_PHASE1', 'NA']
+        enum: ['PHASE1', 'PHASE2', 'PHASE3', 'PHASE4', 'EARLY_PHASE1', 'NA']
       },
       status: {
         type: 'string',
@@ -328,7 +328,7 @@ export const definition: ToolDefinition = {
       studyType: {
         type: 'string',
         description: 'For search: Type of clinical study. Use full names: "interventional" for randomized trials, "observational" for studies without intervention, or "expanded_access" for compassionate use programs. Use OR operator to combine multiple values (e.g., "interventional OR observational").',
-        enum: ['interventional', 'observational', 'expanded_access', 'observational_patient_registry', 'expanded_access_individual', 'expanded_access_intermediate', 'expanded_access_treatment', 'interventional OR observational', 'interventional OR expanded_access', 'observational OR expanded_access', 'interventional OR observational OR expanded_access']
+        enum: ['interventional', 'observational', 'expanded_access', 'interventional OR observational', 'interventional OR expanded_access', 'observational OR expanded_access', 'interventional OR observational OR expanded_access']
       },
       funderType: {
         type: 'string',
@@ -343,7 +343,7 @@ export const definition: ToolDefinition = {
       docs: {
         type: 'string',
         description: 'For search: Filter by availability of study documents',
-        enum: ['prot', 'sap', 'icf', 'csr', 'prot sap', 'prot icf', 'sap icf', 'prot csr', 'prot sap icf', 'prot sap csr', 'sap icf csr', 'prot sap icf csr']
+        enum: ['prot', 'sap', 'icf', 'prot sap', 'prot icf', 'sap icf', 'prot sap icf']
       },
       violation: {
         type: 'string',
@@ -575,7 +575,37 @@ export const handler: ToolHandler = async (args: any): Promise<string> => {
 };
 
 // Handler for search_studies method
-async function handleSearchStudies(params: any): Promise<string> {
+// Translate the short values used by MCP clients to the study API's enums.
+const filterAliases: Record<string, Record<string, string>> = {
+  DesignAllocation: { nonrandomized: 'NON_RANDOMIZED' },
+  DesignInterventionModel: { single: 'SINGLE_GROUP' },
+  DesignPrimaryPurpose: {
+    supportive: 'SUPPORTIVE_CARE', healthservices: 'HEALTH_SERVICES_RESEARCH',
+    basicscience: 'BASIC_SCIENCE', devicefeasibility: 'DEVICE_FEASIBILITY'
+  },
+  DesignObservationalModel: {
+    casecontrol: 'CASE_CONTROL', caseonly: 'CASE_ONLY', casecrossover: 'CASE_CROSSOVER',
+    ecologic: 'ECOLOGIC_OR_COMMUNITY', familybased: 'FAMILY_BASED', defined: 'DEFINED_POPULATION'
+  },
+  InterventionType: {
+    dietary: 'DIETARY_SUPPLEMENT', combination: 'COMBINATION_PRODUCT', diagnostic: 'DIAGNOSTIC_TEST'
+  },
+  DesignTimePerspective: { crosssectional: 'CROSS_SECTIONAL' },
+  DesignWhoMasked: { careprovider: 'CARE_PROVIDER', outcomesassessor: 'OUTCOMES_ASSESSOR' }
+};
+
+function filterTerm(field: string, value: string): string {
+  const key = value.trim().toLowerCase();
+  if ((field === 'Phase' && key === 'phase0') ||
+      (field === 'StudyType' && !['interventional', 'observational', 'expanded_access'].includes(key))) {
+    throw new Error('Unsupported ' + field + ' value: ' + value);
+  }
+  const aliases = filterAliases[field];
+  const term = aliases && Object.hasOwn(aliases, key) ? aliases[key] : key.toUpperCase();
+  return 'AREA[' + field + ']' + term;
+}
+
+async function handleSearchStudies(params: CtGovUnifiedParams): Promise<string> {
   // Extract search-specific parameters
   const searchParams = {
     condition: params.condition,
@@ -614,7 +644,7 @@ async function handleSearchStudies(params: any): Promise<string> {
     studyComp: params.studyComp,
     sort: params.sort,
     // Pagination: prefer pageSize over limit, fallback to 10
-    pageSize: params.pageSize || params.limit || 10,
+    pageSize: params.pageSize ?? params.limit ?? 10,
     pageToken: params.pageToken,
     countTotal: params.countTotal !== false  // Default to true unless explicitly false
   };
@@ -622,144 +652,83 @@ async function handleSearchStudies(params: any): Promise<string> {
   // Build query parameters for v2 API
   const queryParams = new URLSearchParams();
   
-  // Handle complex search expressions - takes precedence over individual parameters
-  if (searchParams.complexQuery) {
-    queryParams.append('query.term', searchParams.complexQuery);
-  } else {
-    // Build individual query parameters when no complex query is provided
-  if (searchParams.condition) {
-      queryParams.append('query.cond', searchParams.condition);
+  if (!Number.isInteger(searchParams.pageSize) || searchParams.pageSize < 1 || searchParams.pageSize > 1000) {
+    throw new Error('pageSize must be an integer between 1 and 1000');
   }
-  
-  if (searchParams.term) {
-      queryParams.append('query.term', searchParams.term);
-  }
-  
-  if (searchParams.intervention) {
-      queryParams.append('query.intr', searchParams.intervention);
-  }
-
-  if (searchParams.titles) {
-      queryParams.append('query.titles', searchParams.titles);
-  }
-
-  if (searchParams.outc) {
-      queryParams.append('query.outc', searchParams.outc);
-  }
-
-  if (searchParams.id) {
-      queryParams.append('query.id', searchParams.id);
-  }
-
-  if (searchParams.location) {
-      queryParams.append('query.locn', searchParams.location);
+  for (const key of Object.keys(params)) {
+    if (!['method', 'limit'].includes(key) && !Object.prototype.hasOwnProperty.call(searchParams, key)) {
+      throw new Error('Unsupported search parameter: ' + key);
     }
-    
-    if (searchParams.lead) {
-      queryParams.append('query.lead', searchParams.lead);
+  }
+  if (params.term && params.complexQuery) throw new Error('Use term or complexQuery, not both');
+  const fields = {
+    cond: params.condition, term: params.complexQuery || params.term,
+    intr: params.intervention, titles: params.titles, outc: params.outc,
+    id: params.id, locn: params.location, lead: params.lead
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    if (value) queryParams.append('query.' + key, value);
   }
 
-  if (searchParams.ageRange) {
-    queryParams.append('ageRange', searchParams.ageRange);
-  }
-  
-    // Build advanced filter for complex filtering
-    const advancedFilters: string[] = [];
-  
-  if (searchParams.phase) {
-      advancedFilters.push(`AREA[Phase] ${searchParams.phase}`);
-  }
-  
-  if (searchParams.status) {
-      advancedFilters.push(`AREA[OverallStatus] ${searchParams.status}`);
-  }
-  
-  if (searchParams.ages) {
-      advancedFilters.push(`AREA[StdAge] ${searchParams.ages}`);
-  }
-  
-    // Note: Sex/Gender filtering not supported in v2 API advanced filters
-    // It should be handled differently (possibly via dedicated filter parameters)
-    
-    // Note: HealthyVolunteers filtering not supported in v2 API advanced filters
-    // This information is in study eligibility but not filterable via AREA[]
-
-  if (searchParams.studyType) {
-      advancedFilters.push(`AREA[StudyType] ${searchParams.studyType}`);
-  }
-
-  if (searchParams.funderType) {
-      // Map to correct field name: LeadSponsorClass
-      advancedFilters.push(`AREA[LeadSponsorClass] ${searchParams.funderType}`);
-  }
-
-    // Note: Results availability filtering not supported via AREA[] in v2 API
-    // This should use dedicated filter parameters or different approach
-
-  if (searchParams.allocation) {
-      advancedFilters.push(`AREA[DesignAllocation] ${searchParams.allocation}`);
-  }
-
-  if (searchParams.masking) {
-      advancedFilters.push(`AREA[DesignMasking] ${searchParams.masking}`);
-  }
-
-  if (searchParams.assignment) {
-      advancedFilters.push(`AREA[DesignInterventionModel] ${searchParams.assignment}`);
-  }
-
-  if (searchParams.purpose) {
-      advancedFilters.push(`AREA[DesignPrimaryPurpose] ${searchParams.purpose}`);
-  }
-
-    if (searchParams.interventionType) {
-      advancedFilters.push(`AREA[InterventionType] ${searchParams.interventionType}`);
-  }
-
-    if (searchParams.model) {
-      advancedFilters.push(`AREA[DesignObservationalModel] ${searchParams.model}`);
-  }
-
-  if (searchParams.timePerspective) {
-      advancedFilters.push(`AREA[DesignTimePerspective] ${searchParams.timePerspective}`);
-  }
-
-  if (searchParams.whoMasked) {
-      advancedFilters.push(`AREA[DesignWhoMasked] ${searchParams.whoMasked}`);
+  const advanced: string[] = [];
+  const filters = {
+    Phase: params.phase, OverallStatus: params.status, StdAge: params.ages,
+    StudyType: params.studyType, LeadSponsorClass: params.funderType,
+    DesignAllocation: params.allocation, DesignMasking: params.masking,
+    DesignInterventionModel: params.assignment, DesignPrimaryPurpose: params.purpose,
+    InterventionType: params.interventionType, DesignObservationalModel: params.model,
+    DesignTimePerspective: params.timePerspective, DesignWhoMasked: params.whoMasked
+  };
+  for (const [field, value] of Object.entries(filters)) {
+    if (value) {
+      const terms = String(value).split(/\s+OR\s+/i).map(v => filterTerm(field, v));
+      advanced.push('(' + terms.join(' OR ') + ')');
     }
-    
-    if (advancedFilters.length > 0) {
-      queryParams.append('filter.advanced', advancedFilters.join(' AND '));
   }
-  
-  if (searchParams.start) {
-    queryParams.append('start', searchParams.start);
+  if (params.sex) {
+    const sex = new Map([['f', 'FEMALE'], ['m', 'MALE'], ['all', 'ALL']]).get(params.sex);
+    if (!sex) throw new Error('Invalid sex');
+    advanced.push('AREA[Sex]' + sex);
   }
-  
-  if (searchParams.primComp) {
-    queryParams.append('primComp', searchParams.primComp);
+  if (params.healthy && params.healthy !== 'y') throw new Error('Invalid healthy flag');
+  if (params.healthy) advanced.push('AREA[HealthyVolunteers]YES');
+  if (params.violation && params.violation !== 'y') throw new Error('Invalid violation flag');
+  if (params.violation) advanced.push('AREA[FDAAA801Violation]true');
+  if (params.results && params.results !== 'with without') {
+    if (!['with', 'without'].includes(params.results)) throw new Error('Invalid results filter');
+    advanced.push('AREA[HasResults]' + (params.results === 'with'));
   }
-  
-  if (searchParams.firstPost) {
-    queryParams.append('firstPost', searchParams.firstPost);
+  if (params.docs) {
+    const docs = new Map([['prot', 'Protocol'], ['sap', 'SAP'], ['icf', 'ICF']]);
+    for (const doc of params.docs.split(/\s+/)) {
+      if (!docs.has(doc)) throw new Error('Unsupported document filter: ' + doc);
+      advanced.push('AREA[LargeDocHas' + docs.get(doc) + ']true');
+    }
   }
-  
-  if (searchParams.resFirstPost) {
-    queryParams.append('resFirstPost', searchParams.resFirstPost);
+  if (params.ageRange) {
+    const match = /^(\d+)y_(\d+)y$/.exec(params.ageRange);
+    if (!match || Number(match[1]) > Number(match[2])) throw new Error('Expected an age range such as 18y_65y');
+    // Overlap with the requested ages, including open-ended eligibility.
+    advanced.push('(AREA[MinimumAge]RANGE[MIN, ' + match[2] + ' years] OR AREA[MinimumAge]MISSING)');
+    advanced.push('(AREA[MaximumAge]RANGE[' + match[1] + ' years, MAX] OR AREA[MaximumAge]MISSING)');
   }
-  
-  if (searchParams.lastUpdPost) {
-    queryParams.append('lastUpdPost', searchParams.lastUpdPost);
+  const dates = {
+    StartDate: params.start, PrimaryCompletionDate: params.primComp,
+    StudyFirstPostDate: params.firstPost, ResultsFirstPostDate: params.resFirstPost,
+    LastUpdatePostDate: params.lastUpdPost, CompletionDate: params.studyComp
+  };
+  for (const [field, range] of Object.entries(dates)) {
+    if (!range) continue;
+    const parts = String(range).split('_');
+    if (parts.length !== 2 || parts[0] > parts[1] || parts.some(day =>
+      !/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+      new Date(day).toISOString().slice(0, 10) !== day)) {
+      throw new Error('Invalid date range for ' + field);
+    }
+    advanced.push('AREA[' + field + ']RANGE[' + parts.join(', ') + ']');
   }
-  
-  if (searchParams.studyComp) {
-    queryParams.append('studyComp', searchParams.studyComp);
-  }
-  
-  if (searchParams.sort) {
-    queryParams.append('sort', searchParams.sort);
-  }
-  }
+  if (advanced.length) queryParams.append('filter.advanced', advanced.join(' AND '));
+  if (params.sort) queryParams.append('sort', params.sort);
 
   // Pagination parameters for v2 API
   queryParams.append('pageSize', searchParams.pageSize.toString());
@@ -901,7 +870,7 @@ async function handleGetStudy(params: any): Promise<string> {
 
 // Helper functions for formatting results
 function formatSearchResults(data: ClinicalTrialSearchResponse, params: any): string {
-  const total = data.totalCount || 0;
+  const total = data.totalCount;
   const pageSize = params.pageSize || params.limit || 10;
   const studiesCount = data.studies?.length || 0;
 
@@ -920,7 +889,7 @@ function formatSearchResults(data: ClinicalTrialSearchResponse, params: any): st
     content += `- No specific filters applied\n\n`;
   }
 
-  content += `**Results:** ${Math.min(studiesCount, pageSize)} of ${total.toLocaleString()} studies found\n\n`;
+  content += `**Results:** ${Math.min(studiesCount, pageSize)} of ${total == null ? "unknown" : total.toLocaleString()} studies found\n\n`;
 
   if (!data.studies || data.studies.length === 0) {
     content += `No clinical trials found matching your criteria.\n\n`;
@@ -989,30 +958,11 @@ function formatSearchResults(data: ClinicalTrialSearchResponse, params: any): st
   });
 
   // Pagination info
-  if (total > pageSize) {
-    content += `\n---\n\n`;
-    content += `📊 **Showing ${studiesCount} of ${total.toLocaleString()} total results**\n\n`;
-    
-    if (data.nextPageToken) {
-      content += `🔗 **Next Page Available**\n`;
-      content += `To get the next page, use: \`pageToken: "${data.nextPageToken}"\`\n\n`;
-      content += `**Example next page request:**\n`;
-      content += `\`\`\`json\n`;
-      content += `{\n`;
-      content += `  "method": "search",\n`;
-      if (params.condition) content += `  "condition": "${params.condition}",\n`;
-      if (params.term) content += `  "term": "${params.term}",\n`;
-      if (params.intervention) content += `  "intervention": "${params.intervention}",\n`;
-      content += `  "pageSize": ${pageSize},\n`;
-      content += `  "pageToken": "${data.nextPageToken}"\n`;
-      content += `}\n`;
-      content += `\`\`\`\n\n`;
-    } else {
-      content += `💡 **Tip:** To see more results, you can:\n`;
-      content += `- Increase the \`pageSize\` parameter (max 1000)\n`;
-      content += `- Use more specific search criteria to narrow results\n`;
-      content += `- Use the \`sort\` parameter to change result ordering\n`;
-    }
+  if (data.nextPageToken) {
+    content += '\n---\n\n**Next Page Available**\n';
+    content += 'To get the next page, use: `pageToken: "' + data.nextPageToken + '"`\n\n';
+    const next = { method: 'search', ...params, pageToken: data.nextPageToken };
+    content += '```json\n' + JSON.stringify(next, null, 2) + '\n```\n\n';
   }
 
   content += `\n**API Information:**\n`;
@@ -1080,7 +1030,6 @@ function formatStudyDetails(data: StudyResponse): string {
   const identification = protocol.identificationModule;
   const status = protocol.statusModule;
   const sponsor = protocol.sponsorCollaboratorsModule;
-  const description = protocol.descriptionModule;
   const conditions = protocol.conditionsModule;
   const design = protocol.designModule;
   const arms = protocol.armsInterventionsModule;
