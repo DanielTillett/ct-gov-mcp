@@ -757,6 +757,12 @@ async function handleSearchStudies(params: CtGovUnifiedParams): Promise<string> 
     }
 
     const data: ClinicalTrialSearchResponse = await response.json();
+    if (!Array.isArray(data?.studies)) {
+      throw new Error('Missing ClinicalTrials.gov studies');
+    }
+    if (!data.studies?.length && data.totalCount && !params.pageToken) {
+      throw new Error('Incomplete ClinicalTrials.gov search page');
+    }
     return formatSearchResults(data, searchParams);
 
   } catch (error) {
@@ -784,30 +790,26 @@ async function handleSuggest(params: any): Promise<string> {
     throw new Error('Input must be at least 2 characters long');
   }
 
-  try {
-    const url = new URL('https://clinicaltrials.gov/api/int/suggest');
-    url.searchParams.set('input', input);
-    url.searchParams.set('dictionary', dictionary);
+  const url = new URL('https://clinicaltrials.gov/api/int/suggest');
+  url.searchParams.set('input', input);
+  url.searchParams.set('dictionary', dictionary);
 
-    const response = await fetch(url.toString(), {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'ct.gov-mcp-server'
-      }
-    });
-
-    if (!response.ok) {
-      throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+  const response = await fetch(url.toString(), {
+    method: 'GET',
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'ct.gov-mcp-server'
     }
+  });
 
-    const suggestions: string[] = await response.json();
-    return formatSuggestResults(input, dictionary, suggestions);
-
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-    return `# Error: ClinicalTrials.gov Suggest API\n\n❌ **Failed to get suggestions**\n\n**Error:** ${errorMessage}\n\n**Request Details:**\n- Input: "${input}"\n- Dictionary: ${dictionary}\n- API URL: https://clinicaltrials.gov/api/int/suggest\n\nPlease try again or check if the ClinicalTrials.gov API is accessible.`;
+  if (!response.ok) {
+    throw new Error(`API request failed: ${response.status} ${response.statusText}`);
   }
+
+  const suggestions: string[] = await response.json();
+  if (!Array.isArray(suggestions)) throw new Error('Invalid ClinicalTrials.gov suggestions');
+  return formatSuggestResults(input, dictionary, suggestions);
+
 }
 
 // Handler for get_study method
