@@ -3,6 +3,7 @@
 import 'dotenv/config';
 import { loadConfig, validateConfig } from './utils/config.js';
 import { createLogger } from './utils/logger.js';
+import { packageVersion } from './utils/version.js';
 import { startStdioServer } from './transports/stdio.js';
 import { startSseServer } from './transports/sse.js';
 import { startHttpServer } from './transports/http.js';
@@ -22,7 +23,7 @@ process.on('unhandledRejection', (reason, promise) => {
 // Handle CLI help
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(`
-MCP Server Template v${process.env.npm_package_version || '0.1.0'}
+MCP Server Template v${packageVersion}
 
 USAGE:
   mcp-server [options]
@@ -56,7 +57,7 @@ For more information, visit: https://github.com/uh-joan/ct.gov-mcp-server
 }
 
 if (process.argv.includes('--version') || process.argv.includes('-v')) {
-  console.log(process.env.npm_package_version || '0.1.0');
+  console.log(packageVersion);
   process.exit(0);
 }
 

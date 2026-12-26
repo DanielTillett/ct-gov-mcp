@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { ServerConfig } from '../types.js';
+import { packageVersion } from './version.js';
 
 dotenv.config();
 
@@ -26,7 +27,7 @@ function parseInt(value: string | undefined, defaultValue: number): number {
 export function loadConfig(): ServerConfig {
   return {
     name: process.env.npm_package_name || '@uh-joan/ct.gov-mcp-server',
-    version: process.env.npm_package_version || '0.1.0',
+    version: packageVersion,
     nodeEnv: process.env.NODE_ENV || 'production',
     logLevel: process.env.LOG_LEVEL || 'info',
     useHttp: parseBoolean(process.env.USE_HTTP, false),

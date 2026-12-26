@@ -1,3 +1,4 @@
+import { userAgent } from '../utils/version.js';
 import { ToolDefinition, ToolHandler } from '../types.js';
 
 export interface CtGovSuggestArgs {
@@ -53,7 +54,7 @@ export const handler: ToolHandler = async (args: any) => {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
-        'User-Agent': 'ct.gov-mcp-server'
+        'User-Agent': userAgent
       }
     });
 

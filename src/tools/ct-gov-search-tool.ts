@@ -1,4 +1,5 @@
 import { ToolDefinition, ToolHandler } from '../types.js';
+import { userAgent } from '../utils/version.js';
 
 /**
  * Clinical trial search result interface
@@ -612,7 +613,7 @@ export const handler: ToolHandler = async (args: any): Promise<string> => {
       method: 'GET',
       headers: {
         'Accept': 'application/json',
-        'User-Agent': 'ct.gov-mcp-server/1.0'
+        'User-Agent': userAgent
       }
     });
 
