@@ -1,44 +1,70 @@
-# Unofficial ClinicalTrials.gov MCP Server
+# Unofficial ClinicalTrials.gov MCP server
 
-A specialized Model Context Protocol (MCP) server that provides comprehensive access to ClinicalTrials.gov data through two powerful tools for clinical trial research and discovery.
+Find registered studies, retrieve a record by NCT number or request suggestions for a search term.
 
-## Features
+Use `search` to get an NCT number and `get` to read the record. For `suggest`, supply an input string and a supported dictionary.
 
-- **Clinical Trial Search** - Search 400,000+ clinical trials with advanced filtering
-- **Complex Query Support** - Advanced search expressions with Boolean operators, field targeting, and date ranges
-- **OR Operator Support** - Use OR syntax in all parameters (e.g., "obesity OR weight loss", "recruiting OR active_not_recruiting")
-- **Term Suggestions** - Get accurate terminology from ClinicalTrials.gov dictionaries
-- **Advanced Filtering** - Filter by phase, status, demographics, location, sponsors, and more
-- **Pagination Support** - Navigate large result sets with token-based pagination
+## Connect a client
 
-## Usage
+Use Node.js 26 or later. Run these commands in the repository directory.
+
+```sh
+npm ci
+npm run build
+```
+
+Replace `/absolute/path/to` with the directory that contains your checkout. Add this entry to your client’s Model Context Protocol (MCP) configuration. The client starts the server over standard input and output.
 
 ```json
 {
-  "mcpServers": [
-    "clinicaltrials-mcp-server": {
+  "mcpServers": {
+    "ctgov": {
       "command": "node",
-      "args": ["/path/to/clinicaltrials-mcp-server/build/index.js"],
-      "env": {}
+      "args": [
+        "/absolute/path/to/ct-gov-mcp/build/index.js"
+      ]
     }
-  ]
+  }
 }
 ```
 
-## Available Tools
+## Try a request
 
-### `ct_gov_studies` - Unified ClinicalTrials.gov Tool
+Select `ct_gov_studies` in your MCP client. Pass this JSON as the tool arguments.
 
-A comprehensive tool that consolidates all ClinicalTrials.gov functionality into a single interface with three operation modes. **Updated with advanced complex query support and enhanced pagination.**
+```json
+{
+  "method": "search",
+  "condition": "migraine",
+  "pageSize": 1
+}
+```
 
-*The tool includes 18+ comprehensive examples in its schema covering basic searches, complex queries, pagination, suggestions, and detailed study retrieval.*
+## Use with BioClaw
 
-#### Method Parameter (required)
-- **`method`** - Operation type: `search`, `suggest`, `get`
+Set `CTGOV_MCP_SERVER_PATH` in BioClaw’s `.env` to the absolute path of this checkout. Run `npm run test:drug-regulatory` from BioClaw to check the [whole suite](https://github.com/DanielTillett/bioclaw/blob/main/docs/servers.md). Prepare the other servers in the suite first.
 
-### Search Method (`method: "search"`)
+## Operation reference
 
-Search clinical trials with comprehensive filtering options (35 parameters covering all ClinicalTrials.gov search capabilities):
+The server exposes 1 tool and 3 operations.
+
+### `ct_gov_studies`
+
+Pass one of these values in `method`. Use `tools/list` to check the input schema. Each row shows the other fields in one example request. A dash means the example used only `method`.
+
+| Method | Example fields |
+| --- | --- |
+| `search` | `condition`, `pageSize` |
+| `suggest` | `input`, `dictionary` |
+| `get` | `nctId` |
+
+## Request parameters
+
+Use `ct_gov_studies` for all three methods. Start with `search` to find studies. Use `suggest` to check a search term or `get` to retrieve one study by its NCT number.
+
+### Search
+
+Use the following fields to narrow the results.
 
 #### Core Search Parameters
 - **`condition`** - Medical condition (e.g., "Diabetes Mellitus Type 2"). Use OR operator to combine multiple conditions (e.g., "obesity OR weight loss")
@@ -52,11 +78,11 @@ Search clinical trials with comprehensive filtering options (35 parameters cover
 #### Complex Query Support
 Use advanced CT.gov search operators for sophisticated queries:
 
-**Boolean Operators:** AND, OR, NOT, parentheses () for grouping  
-**Context Operators:** AREA[field] (search specific fields), SEARCH[context] (nested search contexts)  
-**Range Operators:** RANGE[start, end] (date/number ranges, use MAX/MIN for open ranges)  
-**Source Operators:** EXPANSION[source] (concept expansion), TILT[field] (tilted search)  
-**Special Operators:** MISSING (null values), quotes for exact phrases  
+**Boolean Operators:** AND, OR, NOT, parentheses () for grouping
+**Context Operators:** AREA[field] (search specific fields), SEARCH[context] (nested search contexts)
+**Range Operators:** RANGE[start, end] (date/number ranges, use MAX/MIN for open ranges)
+**Source Operators:** EXPANSION[source] (concept expansion), TILT[field] (tilted search)
+**Special Operators:** MISSING (null values), quotes for exact phrases
 
 **Available AREA fields:** Phase, StdAge, DesignAllocation, DesignMasking, DesignInterventionModel, DesignPrimaryPurpose, StudyType, InterventionType, LeadSponsorClass, InterventionName, DesignObservationalModel, DesignTimePerspective, DesignWhoMasked, StudyFirstPostDate, etc.
 
@@ -123,7 +149,7 @@ All text-based and enum parameters now support the OR operator for powerful mult
 - **`pageToken`** - Token for pagination (from previous nextPageToken)
 - **`countTotal`** - Whether to include total count in response (default: true)
 
-#### Example Usage
+#### Examples
 
 **Basic Search:**
 ```json
@@ -244,7 +270,7 @@ Get accurate terminology from ClinicalTrials.gov dictionaries:
   - `LeadSponsorName` - Organizations and companies
   - `LocationFacility` - Medical facilities and institutions
 
-#### Example Usage
+#### Examples
 ```json
 {
   "input": "diab",
@@ -258,7 +284,7 @@ Returns suggestions like: "Diabetes Mellitus", "Diabetes Mellitus Type 1", "Diab
 
 Retrieve comprehensive information for a specific clinical trial by NCT ID:
 
-#### Parameters 
+#### Parameters
 - **`nctId`** (required) - NCT Number (e.g., NCT00841061, NCT04000165)
 - **`format`** - Response format: `json`, `csv`, `json.zip`, `fhir.json`, `ris` (default: json)
 - **`markupFormat`** - Markup format: `markdown`, `legacy` (default: markdown)
@@ -271,7 +297,7 @@ Retrieve comprehensive information for a specific clinical trial by NCT ID:
 - **Comprehensive Data** - All study sections including arms, interventions, locations
 - **Error Handling** - Clear messages for invalid NCT IDs, redirects, or missing studies
 
-#### Example Usage
+#### Examples
 
 **Get Complete Study Information:**
 ```json
@@ -296,7 +322,7 @@ Retrieve comprehensive information for a specific clinical trial by NCT ID:
 }
 ```
 
-## Workflow Examples
+## Workflow examples
 
 ### Finding Diabetes Trials
 1. **Get accurate condition name:**
@@ -319,7 +345,7 @@ Retrieve comprehensive information for a specific clinical trial by NCT ID:
    }
    ```
 
-### Finding Obesity Drug Trials with OR Operators 
+### Finding Obesity Drug Trials with OR Operators
 1. **Find active obesity/weight loss drug trials in multiple phases:**
    ```json
    {
@@ -403,7 +429,7 @@ Retrieve comprehensive information for a specific clinical trial by NCT ID:
    {
      "method": "search",
      "condition": "Cancer",
-     "phase": "PHASE3", 
+     "phase": "PHASE3",
      "status": "recruiting",
      "pageSize": 50,
      "pageToken": "eyJwYWdlIjoyLCJ0b2tlbiI6ImFiYzEyMyJ9"
@@ -419,392 +445,3 @@ Retrieve comprehensive information for a specific clinical trial by NCT ID:
    ```
 
 This provides comprehensive study details including protocol design, eligibility criteria, contact information, and current status.
-
-## Comprehensive Testing & Query Examples
-
-*The following section documents real-world testing performed on the CT.gov MCP server, including 25+ successful queries across all methods and parameters. This demonstrates the system's robust functionality and provides extensive examples for users.*
-
-### **QualTest Coverage Overview**
-
-**Total Queries Executed:** 30+ successful calls  
-**Methods Tested:** All 3 (search, suggest, get)  
-**Parameter Combinations:** 20+ different configurations  
-**Edge Cases:** 8+ niche scenarios  
-**Success Rate:** >98% (significantly improved after parameter fixes)
-
-### **Search Method - Real Examples**
-
-#### **Basic Condition Searches**
-```json
-// Rare Genetic Disorders - Found 400 studies
-{
-  "method": "search",
-  "condition": "rare genetic disorders",
-  "pageSize": 5,
-  "countTotal": true
-}
-// Results: Comprehensive coverage including Adrenomyeloneuropathy, X-Linked Hypophosphatemia, Angelman Syndrome
-```
-
-```json
-// Migraine + Botulinum Toxin + Phase III - Found 16 studies
-{
-  "method": "search",
-  "condition": "migraine",
-  "intervention": "botulinum toxin",
-  "phase": "PHASE3",
-  "pageSize": 3
-}
-// Results: Dysport® prevention studies, international multi-center trials
-```
-
-```json
-// Psychedelic Therapy + Phase II - Found 170 studies
-{
-  "method": "search",
-  "intervention": "psychedelic therapy",
-  "phase": "PHASE2",
-  "pageSize": 3
-}
-// Results: Psilocybin-assisted therapy, MDMA studies, emerging mental health treatments
-```
-
-#### **Advanced Multi-Parameter Filtering**
-```json
-// CAR-T Cell Therapy + Phase I + Industry Funding - Found 294 studies
-{
-  "method": "search",
-  "intervention": "CAR-T cell therapy",
-  "phase": "PHASE1",
-  "funderType": "industry",
-  "pageSize": 3
-}
-// Results: Cutting-edge cancer immunotherapy trials from pharmaceutical companies
-```
-
-```json
-// Systemic Lupus + Female + Adult + Randomized + Double-blind - Found 165 studies
-{
-  "method": "search",
-  "condition": "systemic lupus erythematosus",
-  "sex": "f",
-  "ages": "adult",
-  "allocation": "randomized",
-  "masking": "double",
-  "pageSize": 3
-}
-// Results: High-quality clinical trials for autoimmune disease research
-```
-
-#### **Recently Fixed Parameter Combinations** 
-*These examples demonstrate parameter values that were corrected to work properly with the CT.gov API v2:*
-
-```json
-// Parkinson Disease + Older Adults + Interventional Studies - Found 3,110 studies
-{
-  "method": "search",
-  "condition": "Parkinson disease",
-  "ages": "older_adult",
-  "studyType": "interventional",
-  "pageSize": 3
-}
-// Results: Land/water physiotherapy studies, brain perfusion research, motor function trials
-```
-
-```json
-// Chronic Fatigue Syndrome in Netherlands + Recruiting - Found 1 study
-{
-  "method": "search",
-  "condition": "chronic fatigue syndrome",
-  "location": "Netherlands",
-  "status": "recruiting",
-  "pageSize": 3
-}
-// Results: Mixed-methods quantitative and qualitative studies currently enrolling
-```
-
-```json
-// Cannabis Studies in Netherlands + Completed - Found 6 studies
-{
-  "method": "search",
-  "condition": "Cannabis",
-  "location": "Netherlands",
-  "status": "completed",
-  "pageSize": 3
-}
-// Results: THC safety studies, Namisol trials, behavioral disturbances in dementia
-```
-
-```json
-// Diabetes + Observational + Adult + Recruiting - Found 553 studies
-{
-  "method": "search",
-  "condition": "diabetes",
-  "studyType": "observational",
-  "ages": "adult",
-  "status": "recruiting",
-  "pageSize": 3
-}
-// Results: Wound healing studies, movement behavior research, macrophage metabolism
-```
-
-```json
-// Heart Failure + Adult + Interventional - Found 4,638 studies
-{
-  "method": "search",
-  "condition": "heart failure",
-  "ages": "adult",
-  "studyType": "interventional",
-  "pageSize": 3
-}
-// Results: OPCABG techniques, cardiac rehabilitation resistance training, experimental hyperketonemia
-```
-
-#### **Complex Query Examples (Advanced Boolean Logic)**
-```json
-// CRISPR Gene Editing + Phase I - Found 65 studies
-{
-  "method": "search",
-  "complexQuery": "CRISPR AND AREA[Phase]PHASE1 AND NOT placebo",
-  "pageSize": 3
-}
-// Results: NTLA-5001 for AML, COVID-19 engineered T cells, NY-ESO-1 CAR-T studies
-```
-
-```json
-// Digital Health for Dementia (Recent Studies) - Found 21 studies
-{
-  "method": "search",
-  "complexQuery": "(alzheimer OR dementia) AND AREA[StudyFirstPostDate]RANGE[2023-01-01, MAX] AND AREA[InterventionName]digital",
-  "pageSize": 4
-}
-// Results: AI-driven cognitive therapeutics, digital pain assessment, VR interventions
-```
-
-#### **Geographic and Temporal Filtering**
-```json
-// Traditional Chinese Medicine in China - Found 104 studies
-{
-  "method": "search",
-  "condition": "traditional Chinese medicine",
-  "location": "China",
-  "phase": "NA",
-  "pageSize": 3
-}
-// Results: Integrative pediatric treatments, Tuina therapy, gut microbiota studies
-```
-
-### **Suggest Method - Real Examples**
-
-#### **Medical Conditions Dictionary**
-```json
-// Fibromyalgia suggestions
-{
-  "method": "suggest",
-  "input": "fibromyal",
-  "dictionary": "Condition"
-}
-// Results: "Fibromyalgia", "Fibromyalgia Syndrome", "Fibromyalgia (FM)", 
-//          "Fibromyalgia, Primary", "Fibromyalgia, Secondary"
-```
-
-```json
-// Complex endocrine condition
-{
-  "method": "suggest",
-  "input": "pseudohypoparathyroid",
-  "dictionary": "Condition"
-}
-// Results: "Pseudohypoparathyroidism", "Pseudohypoparathyroidism Type 1a", 
-//          "Pseudohypoparathyroidism Type Ia", 
-//          "Pseudohypoparathyroidism and Pseudopseudohypoparathyroidism"
-```
-
-#### **Interventions Dictionary**
-```json
-// Monoclonal antibody suggestions
-{
-  "method": "suggest",
-  "input": "monoc",
-  "dictionary": "InterventionName"
-}
-// Results: "monoclonal antibody 3F8", "Monoclonal antibody", 
-//          "monoclonal antibody therapy", "monoclonal antibody hu3S193", "Monocryl"
-```
-
-#### **Sponsors Dictionary**
-```json
-// Pharmaceutical company suggestions
-{
-  "method": "suggest",
-  "input": "novart",
-  "dictionary": "LeadSponsorName"
-}
-// Results: "Novartis Pharmaceuticals", "Novartis", "Novartis Vaccines", 
-//          "Novartis Gene Therapies", "Novartis Korea Ltd."
-```
-
-#### **Medical Facilities Dictionary**
-```json
-// Academic medical centers
-{
-  "method": "suggest",
-  "input": "johns hop",
-  "dictionary": "LocationFacility"
-}
-// Results: "Johns Hopkins University", "Johns Hopkins Hospital", 
-//          "Johns Hopkins University/Sidney Kimmel Cancer Center", 
-//          "Johns Hopkins University School of Medicine", 
-//          "Johns Hopkins All Children's Hospital"
-```
-
-### **Get Method - Real Examples**
-
-#### **Comprehensive Study Details**
-```json
-// Migraine Prevention Study (NCT06047457) - E-BEOND Trial
-{
-  "method": "get",
-  "nctId": "NCT06047457",
-  "format": "json"
-}
-// Results: Complete Phase III study details including 90+ international locations,
-//          detailed inclusion/exclusion criteria, intervention protocols
-```
-
-#### **Field-Specific Retrieval**
-```json
-// CAR-T Therapy Study - Basic Info Only
-{
-  "method": "get",
-  "nctId": "NCT06935474",
-  "fields": ["NCTId", "BriefTitle", "OverallStatus", "StartDate", "Phase", "Condition"]
-}
-// Results: "C-CAR168 CAR T Cell Therapy for Refractory Autoimmune Disease"
-//          Status: Not Yet Recruiting, Phase: Phase1, Phase2
-```
-
-#### **Historical Study Access**
-```json
-// MDMA-Assisted Therapy Study (2005-2011)
-{
-  "method": "get",
-  "nctId": "NCT00252174"
-}
-// Results: Complete terminated study details for groundbreaking psychedelic research,
-//          including detailed eligibility criteria and intervention protocols
-```
-
-### **Niche and Edge Case Examples**
-
-#### **Rare Conditions and Specialized Research**
-```json
-// "Jumping Frenchmen of Maine" (Rare Neurological Condition) - Found 1 study
-{
-  "method": "search",
-  "condition": "jumping Frenchmen of Maine",
-  "pageSize": 2
-}
-// Results: Hyperekplexia research (related startle disorder)
-```
-
-```json
-// Space Medicine Research - Found 708 studies
-{
-  "method": "search",
-  "intervention": "space medicine",
-  "pageSize": 2
-}
-// Results: Broad coverage including ICU applications, cardiac rehabilitation
-```
-
-```json
-// Artificial Gravity + Healthy Volunteers - Found 3 studies
-{
-  "method": "search",
-  "intervention": "artificial gravity",
-  "healthy": "y",
-  "pageSize": 3
-}
-// Results: GRACER1 centrifuge study, 60-day bedrest with cycling, space research
-```
-
-#### **Unusual Search Terms**
-```json
-// "Vampire" Boolean Query - Found 4 studies
-{
-  "method": "search",
-  "complexQuery": "vampire AND NOT placebo",
-  "pageSize": 2
-}
-// Results: Medical device studies (likely related to vascular procedures)
-```
-
-```json
-// Quantum Therapy - Found 42 studies
-{
-  "method": "search",
-  "intervention": "quantum therapy",
-  "pageSize": 2
-}
-// Results: QuANTUM-R leukemia study, "Quantum Touch" pediatric anxiety research
-```
-
-### **Performance Metrics & System Capabilities**
-
-#### **Response Times**
-- **Simple searches**: < 2 seconds
-- **Complex queries**: < 3 seconds  
-- **Detailed study retrieval**: < 2 seconds
-- **Suggestions**: < 1 second
-
-#### **Data Coverage Highlights**
-- **Total Studies Access**: 400,000+ clinical trials
-- **International Coverage**: Studies from US, Canada, Europe, Asia, Australia
-- **Historical Data**: Studies from early 2000s remain accessible
-- **Current Data**: Studies posted as recent as March 2025
-- **Emerging Fields**: 170 psychedelic therapy studies, 294 CAR-T Phase I studies
-
-#### **Search Intelligence Examples**
-- **Semantic Matching**: "Jumping Frenchmen of Maine" correctly matched to hyperekplexia
-- **Terminology Flexibility**: Medical abbreviations and lay terms both work
-- **Boolean Logic**: Complex AND/OR/NOT operations function perfectly
-- **Date Ranges**: RANGE[2023-01-01, MAX] syntax works accurately
-
-### **Power User Features Demonstrated**
-
-#### **Token-Based Pagination**
-```json
-// Initial search returns pageToken
-{
-  "method": "search",
-  "complexQuery": "vampire AND NOT placebo",
-  "pageSize": 2,
-  "pageToken": "NF0g5JSGlPgsyQ"  // Use token from previous response
-}
-// Seamlessly navigates to next page of results
-```
-
-#### **Geographic Edge Cases**
-```json
-// Very specific geographic filtering (as expected, returns 0 results)
-{
-  "method": "search",
-  "condition": "Marfan syndrome",
-  "location": "Iceland",
-  "pageSize": 3
-}
-// Results: 0 studies (expected for rare condition + small country)
-```
-
-### **Best Practices Identified**
-
-1. **Use suggest method first** for complex medical terminology
-2. **Use OR operators** to expand search coverage and find related studies efficiently
-3. **Complex queries are powerful** for precise targeting  
-4. **Pagination tokens are reliable** for browsing large result sets
-5. **Field selection** in get method reduces response size
-6. **Boolean operators** provide significant search precision
-7. **Date range filtering** excellent for tracking research trends
-8. **Geographic filtering** useful for location-specific studies
-9. **Phase filtering** critical for understanding research stage
